@@ -59,12 +59,7 @@ const CALLBACK_DEFAULT_DEDUPE_WINDOW_MS = 8000;
 const CALLBACK_DISABLE_SENTINEL = "ocb:clicked";
 
 function isUiStateTransitionCallback(data: string): boolean {
-  return (
-    data === "mdl_prov" ||
-    data === "mdl_back" ||
-    data.startsWith("mdl_list_") ||
-    data.startsWith("commands_page_")
-  );
+  return data.startsWith("mdl_") || data.startsWith("commands_page_");
 }
 
 function normalizeCallbackButtonText(text: string): string {
