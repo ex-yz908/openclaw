@@ -8,6 +8,7 @@ describe("telegram callback schema", () => {
         telegram: {
           callback: {
             enabled: true,
+            tapIntercept: true,
             forwardUnhandled: false,
             dedupeWindowMs: 3000,
             buttonStateMode: "mark-clicked",
@@ -23,6 +24,7 @@ describe("telegram callback schema", () => {
 
     expect(res.data.channels?.telegram?.callback).toEqual({
       enabled: true,
+      tapIntercept: true,
       forwardUnhandled: false,
       dedupeWindowMs: 3000,
       buttonStateMode: "mark-clicked",

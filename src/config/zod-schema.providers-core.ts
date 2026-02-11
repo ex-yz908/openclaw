@@ -153,6 +153,7 @@ export const TelegramAccountSchemaBase = z
     callback: z
       .object({
         enabled: z.boolean().optional(),
+        tapIntercept: z.boolean().optional(),
         forwardUnhandled: z.boolean().optional(),
         dedupeWindowMs: z.number().int().min(0).optional(),
         ackText: z.string().optional(),

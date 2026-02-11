@@ -39,6 +39,13 @@ export type TelegramCallbackConfig = {
    */
   enabled?: boolean;
   /**
+   * Enable top-layer callback tap intercept middleware.
+   *
+   * When enabled, raw callback_query updates are observed and immediately acknowledged
+   * before downstream textification/handlers run. Default: false.
+   */
+  tapIntercept?: boolean;
+  /**
    * If false, unhandled callbacks are acknowledged and stopped without entering message processing.
    * Default: true.
    */
