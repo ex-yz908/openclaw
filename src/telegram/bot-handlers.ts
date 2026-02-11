@@ -781,7 +781,7 @@ export const registerTelegramHandlers = ({
       return;
     }
 
-    if (data.startsWith(CALLBACK_DISABLE_SENTINEL)) {
+    if (data.startsWith(`${CALLBACK_DISABLE_SENTINEL}:`)) {
       return;
     }
 
