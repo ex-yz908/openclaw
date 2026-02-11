@@ -55,6 +55,48 @@ import {
 import { buildInlineKeyboard } from "./send.js";
 import { wasSentByBot } from "./sent-message-cache.js";
 
+const CALLBACK_DEFAULT_DEDUPE_WINDOW_MS = 8000;
+const CALLBACK_DISABLE_SENTINEL = "ocb:clicked";
+
+function normalizeCallbackButtonText(text: string): string {
+  return text.startsWith("✅ ") ? text : `✅ ${text}`;
+}
+
+function buildEditedCallbackKeyboard(params: {
+  callbackData: string;
+  mode: "mark-clicked" | "disable-clicked";
+  message: Message;
+}) {
+  const rows = params.message.reply_markup?.inline_keyboard;
+  if (!Array.isArray(rows) || rows.length === 0) {
+    return undefined;
+  }
+  let changed = false;
+  const nextRows = rows.map((row) =>
+    row.map((button) => {
+      if (button?.callback_data !== params.callbackData) {
+        return button;
+      }
+      changed = true;
+      if (params.mode === "disable-clicked") {
+        return {
+          ...button,
+          text: normalizeCallbackButtonText(button.text),
+          callback_data: `${CALLBACK_DISABLE_SENTINEL}:${Date.now().toString(36)}`,
+        };
+      }
+      return {
+        ...button,
+        text: normalizeCallbackButtonText(button.text),
+      };
+    }),
+  );
+  if (!changed) {
+    return undefined;
+  }
+  return { inline_keyboard: nextRows };
+}
+
 export const registerTelegramHandlers = ({
   cfg,
   accountId,
@@ -96,6 +138,16 @@ export const registerTelegramHandlers = ({
   };
   const textFragmentBuffer = new Map<string, TextFragmentEntry>();
   let textFragmentProcessing: Promise<void> = Promise.resolve();
+
+  const callbackCfg = telegramCfg.callback;
+  const callbackDirectEnabled = callbackCfg?.enabled === true;
+  const callbackForwardUnhandled = callbackCfg?.forwardUnhandled ?? true;
+  const callbackDedupeWindowMs = Math.max(
+    0,
+    callbackCfg?.dedupeWindowMs ?? CALLBACK_DEFAULT_DEDUPE_WINDOW_MS,
+  );
+  const callbackButtonStateMode = callbackCfg?.buttonStateMode ?? "off";
+  const callbackDedupeCache = new Map<string, number>();
 
   const debounceMs = resolveInboundDebounceMs({ cfg, channel: "telegram" });
   type TelegramDebounceEntry = {
@@ -700,54 +752,94 @@ export const registerTelegramHandlers = ({
     if (shouldSkipUpdate(ctx)) {
       return;
     }
+    const data = (callback.data ?? "").trim();
+    const callbackMessage = callback.message;
     const answerCallbackQuery =
       typeof (ctx as { answerCallbackQuery?: unknown }).answerCallbackQuery === "function"
-        ? () => ctx.answerCallbackQuery()
-        : () => bot.api.answerCallbackQuery(callback.id);
-    // Answer immediately to prevent Telegram from retrying while we process
-    await withTelegramApiErrorLogging({
-      operation: "answerCallbackQuery",
-      runtime,
-      fn: answerCallbackQuery,
-    }).catch(() => {});
-    try {
-      const data = (callback.data ?? "").trim();
-      const callbackMessage = callback.message;
-      if (!data || !callbackMessage) {
+        ? () =>
+            ctx.answerCallbackQuery({
+              text: callbackCfg?.ackText,
+              show_alert: callbackCfg?.ackAlert,
+            })
+        : () => {
+            const ackText = callbackCfg?.ackText;
+            const ackAlert = callbackCfg?.ackAlert;
+            if (typeof ackText === "string" || typeof ackAlert === "boolean") {
+              return bot.api.answerCallbackQuery(callback.id, {
+                text: ackText,
+                show_alert: ackAlert,
+              });
+            }
+            return bot.api.answerCallbackQuery(callback.id);
+          };
+    // Answer immediately to prevent Telegram from retrying while we process.
+    await withTelegramApiErrorLogging({ operation: "answerCallbackQuery", runtime, fn: answerCallbackQuery }).catch(
+      () => {},
+    );
+
+    if (!data || !callbackMessage) {
+      return;
+    }
+
+    if (data.startsWith(CALLBACK_DISABLE_SENTINEL)) {
+      return;
+    }
+
+    const callbackDedupeId = [
+      String(callbackMessage.chat.id),
+      String(callbackMessage.message_id),
+      String(callback.from?.id ?? "anon"),
+      data,
+    ].join(":");
+
+    if (callbackDirectEnabled && callbackDedupeWindowMs > 0) {
+      const now = Date.now();
+      for (const [key, expiresAt] of callbackDedupeCache) {
+        if (expiresAt <= now) {
+          callbackDedupeCache.delete(key);
+        }
+      }
+      const seenUntil = callbackDedupeCache.get(callbackDedupeId);
+      if (typeof seenUntil === "number" && seenUntil > now) {
         return;
       }
-      const editCallbackMessage = async (
-        text: string,
-        params?: Parameters<typeof bot.api.editMessageText>[3],
-      ) => {
-        const editTextFn = (ctx as { editMessageText?: unknown }).editMessageText;
-        if (typeof editTextFn === "function") {
-          return await ctx.editMessageText(text, params);
-        }
-        return await bot.api.editMessageText(
-          callbackMessage.chat.id,
-          callbackMessage.message_id,
-          text,
-          params,
-        );
-      };
-      const deleteCallbackMessage = async () => {
-        const deleteFn = (ctx as { deleteMessage?: unknown }).deleteMessage;
-        if (typeof deleteFn === "function") {
-          return await ctx.deleteMessage();
-        }
-        return await bot.api.deleteMessage(callbackMessage.chat.id, callbackMessage.message_id);
-      };
-      const replyToCallbackChat = async (
-        text: string,
-        params?: Parameters<typeof bot.api.sendMessage>[2],
-      ) => {
-        const replyFn = (ctx as { reply?: unknown }).reply;
-        if (typeof replyFn === "function") {
-          return await ctx.reply(text, params);
-        }
-        return await bot.api.sendMessage(callbackMessage.chat.id, text, params);
-      };
+      callbackDedupeCache.set(callbackDedupeId, now + callbackDedupeWindowMs);
+    }
+
+    const editCallbackMessage = async (
+      text: string,
+      params?: Parameters<typeof bot.api.editMessageText>[3],
+    ) => {
+      const editTextFn = (ctx as { editMessageText?: unknown }).editMessageText;
+      if (typeof editTextFn === "function") {
+        return await ctx.editMessageText(text, params);
+      }
+      return await bot.api.editMessageText(
+        callbackMessage.chat.id,
+        callbackMessage.message_id,
+        text,
+        params,
+      );
+    };
+    const deleteCallbackMessage = async () => {
+      const deleteFn = (ctx as { deleteMessage?: unknown }).deleteMessage;
+      if (typeof deleteFn === "function") {
+        return await ctx.deleteMessage();
+      }
+      return await bot.api.deleteMessage(callbackMessage.chat.id, callbackMessage.message_id);
+    };
+    const replyToCallbackChat = async (
+      text: string,
+      params?: Parameters<typeof bot.api.sendMessage>[2],
+    ) => {
+      const replyFn = (ctx as { reply?: unknown }).reply;
+      if (typeof replyFn === "function") {
+        return await ctx.reply(text, params);
+      }
+      return await bot.api.sendMessage(callbackMessage.chat.id, text, params);
+    };
+
+    try {
 
       const inlineButtonsScope = resolveTelegramInlineButtonsScope({
         cfg,
@@ -825,6 +917,26 @@ export const registerTelegramHandlers = ({
           if (!allowed) {
             return;
           }
+        }
+      }
+
+      if (callbackButtonStateMode !== "off") {
+        const editedMarkup = buildEditedCallbackKeyboard({
+          callbackData: data,
+          mode: callbackButtonStateMode,
+          message: callbackMessage,
+        });
+        if (editedMarkup) {
+          await withTelegramApiErrorLogging({
+            operation: "editMessageReplyMarkup",
+            runtime,
+            fn: () =>
+              bot.api.editMessageReplyMarkup(
+                callbackMessage.chat.id,
+                callbackMessage.message_id,
+                { reply_markup: editedMarkup },
+              ),
+          }).catch(() => undefined);
         }
       }
 
@@ -966,6 +1078,10 @@ export const registerTelegramHandlers = ({
           return;
         }
 
+        return;
+      }
+
+      if (callbackDirectEnabled && !callbackForwardUnhandled) {
         return;
       }
 
