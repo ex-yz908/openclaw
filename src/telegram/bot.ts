@@ -241,13 +241,10 @@ export function createTelegramBot(opts: TelegramBotOptions) {
           tapInterceptLogger.debug(
             `tap-intercept hit type=callback_query chatId=${String(chatId)} messageId=${String(messageId)} dataPrefix=${JSON.stringify(dataPrefix)}`,
           );
-          if (callback?.id) {
-            await withTelegramApiErrorLogging({
-              operation: "answerCallbackQuery",
-              runtime,
-              fn: () => bot.api.answerCallbackQuery(callback.id),
-            }).catch(() => undefined);
-          }
+          // Tap middleware only observes callback traffic.
+          // Final callback acknowledgement is handled in bot-handlers.ts
+          // to avoid double-answerCallbackQuery races.
+
         }
       } catch (err) {
         tapInterceptLogger.debug(`tap-intercept failed: ${String(err)}`);
