@@ -313,6 +313,72 @@ describe("createTelegramBot", () => {
     expect(replySpy).not.toHaveBeenCalled();
   });
 
+  it("locks non built-in callback choices by hiding unclicked options", async () => {
+    onSpy.mockReset();
+    editMessageReplyMarkupSpy.mockReset();
+
+    createTelegramBot({
+      token: "tok",
+      config: {
+        channels: {
+          telegram: {
+            dmPolicy: "open",
+            allowFrom: ["*"],
+            callback: {
+              enabled: true,
+              forwardUnhandled: false,
+              buttonStateMode: "mark-clicked",
+            },
+          },
+        },
+      },
+    });
+
+    const callbackHandler = onSpy.mock.calls.find((call) => call[0] === "callback_query")?.[1] as (
+      ctx: Record<string, unknown>,
+    ) => Promise<void>;
+
+    await callbackHandler({
+      callbackQuery: {
+        id: "cbq-lock-1",
+        data: "choice:b",
+        from: { id: 9, first_name: "Ada", username: "ada_bot" },
+        message: {
+          chat: { id: 1234, type: "private" },
+          date: 1736380800,
+          message_id: 19,
+          reply_markup: {
+            inline_keyboard: [
+              [
+                { text: "A", callback_data: "choice:a" },
+                { text: "B", callback_data: "choice:b" },
+              ],
+            ],
+          },
+        },
+      },
+      me: { username: "openclaw_bot" },
+      getFile: async () => ({ download: async () => new Uint8Array() }),
+    });
+
+    expect(editMessageReplyMarkupSpy).toHaveBeenCalledTimes(1);
+    const [, , params] = editMessageReplyMarkupSpy.mock.calls[0] ?? [];
+    expect(params).toEqual(
+      expect.objectContaining({
+        reply_markup: {
+          inline_keyboard: [
+            [
+              expect.objectContaining({
+                text: "✅ B",
+                callback_data: expect.stringContaining("ocb:clicked"),
+              }),
+            ],
+          ],
+        },
+      }),
+    );
+  });
+
   it("blocks callback_query when inline buttons are allowlist-only and sender not authorized", async () => {
     onSpy.mockReset();
     replySpy.mockReset();

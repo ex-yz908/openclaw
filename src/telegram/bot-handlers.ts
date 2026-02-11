@@ -80,30 +80,34 @@ function buildEditedCallbackKeyboard(params: {
   if (!Array.isArray(rows) || rows.length === 0) {
     return undefined;
   }
-  let changed = false;
-  const nextRows = rows.map((row) =>
-    row.map((button) => {
+
+  // UX decision: for non built-in callbacks, lock the choice after first click.
+  // Keep only the clicked option and disable it, hiding unclicked alternatives.
+  // (mode is retained for config compatibility, but behavior is unified.)
+  void params.mode;
+  let selectedButton: { text: string; callback_data: string } | null = null;
+  for (const row of rows) {
+    for (const button of row) {
       if (button?.callback_data !== params.callbackData) {
-        return button;
+        continue;
       }
-      changed = true;
-      if (params.mode === "disable-clicked") {
-        return {
-          ...button,
-          text: normalizeCallbackButtonText(button.text),
-          callback_data: `${CALLBACK_DISABLE_SENTINEL}:${Date.now().toString(36)}`,
-        };
-      }
-      return {
+      selectedButton = {
         ...button,
         text: normalizeCallbackButtonText(button.text),
+        callback_data: `${CALLBACK_DISABLE_SENTINEL}:${Date.now().toString(36)}`,
       };
-    }),
-  );
-  if (!changed) {
+      break;
+    }
+    if (selectedButton) {
+      break;
+    }
+  }
+
+  if (!selectedButton) {
     return undefined;
   }
-  return { inline_keyboard: nextRows };
+
+  return { inline_keyboard: [[selectedButton]] };
 }
 
 export const registerTelegramHandlers = ({
