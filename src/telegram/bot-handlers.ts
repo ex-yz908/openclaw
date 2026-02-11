@@ -806,7 +806,8 @@ export const registerTelegramHandlers = ({
       data,
     ].join(":");
 
-    if (callbackDirectEnabled && callbackDedupeWindowMs > 0) {
+    const shouldSkipDedupe = isUiStateTransitionCallback(data);
+    if (callbackDirectEnabled && callbackDedupeWindowMs > 0 && !shouldSkipDedupe) {
       const now = Date.now();
       for (const [key, expiresAt] of callbackDedupeCache) {
         if (expiresAt <= now) {

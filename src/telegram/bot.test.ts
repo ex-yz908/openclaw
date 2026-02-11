@@ -270,6 +270,51 @@ describe("createTelegramBot", () => {
     expect(replySpy).toHaveBeenCalledTimes(1);
   });
 
+  it("does not dedupe built-in UI transition callbacks", async () => {
+    onSpy.mockReset();
+    editMessageTextSpy.mockReset();
+
+    createTelegramBot({
+      token: "tok",
+      config: {
+        channels: {
+          telegram: {
+            dmPolicy: "open",
+            allowFrom: ["*"],
+            callback: { enabled: true, dedupeWindowMs: 15_000 },
+          },
+        },
+      },
+    });
+
+    const callbackHandler = onSpy.mock.calls.find((call) => call[0] === "callback_query")?.[1] as (
+      ctx: Record<string, unknown>,
+    ) => Promise<void>;
+
+    const base = {
+      callbackQuery: {
+        id: "cbq-ui-1",
+        data: "mdl_back",
+        from: { id: 9, first_name: "Ada", username: "ada_bot" },
+        message: {
+          chat: { id: 1234, type: "private" },
+          date: 1736380800,
+          message_id: 21,
+        },
+      },
+      me: { username: "openclaw_bot" },
+      getFile: async () => ({ download: async () => new Uint8Array() }),
+    };
+
+    await callbackHandler(base);
+    await callbackHandler({
+      ...base,
+      callbackQuery: { ...base.callbackQuery, id: "cbq-ui-2" },
+    });
+
+    expect(editMessageTextSpy).toHaveBeenCalledTimes(2);
+  });
+
   it("ignores disabled callback sentinel payloads", async () => {
     onSpy.mockReset();
     replySpy.mockReset();
