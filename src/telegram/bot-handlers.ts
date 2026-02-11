@@ -88,7 +88,13 @@ function buildEditedCallbackKeyboard(params: {
   let selectedButton: { text: string; callback_data: string } | null = null;
   for (const row of rows) {
     for (const button of row) {
-      if (button?.callback_data !== params.callbackData) {
+      if (!button || typeof button !== "object") {
+        continue;
+      }
+      if (!("callback_data" in button) || !("text" in button)) {
+        continue;
+      }
+      if (button.callback_data !== params.callbackData) {
         continue;
       }
       selectedButton = {
