@@ -58,6 +58,15 @@ import { wasSentByBot } from "./sent-message-cache.js";
 const CALLBACK_DEFAULT_DEDUPE_WINDOW_MS = 8000;
 const CALLBACK_DISABLE_SENTINEL = "ocb:clicked";
 
+function isUiStateTransitionCallback(data: string): boolean {
+  return (
+    data === "mdl_prov" ||
+    data === "mdl_back" ||
+    data.startsWith("mdl_list_") ||
+    data.startsWith("commands_page_")
+  );
+}
+
 function normalizeCallbackButtonText(text: string): string {
   return text.startsWith("✅ ") ? text : `✅ ${text}`;
 }
@@ -840,7 +849,6 @@ export const registerTelegramHandlers = ({
     };
 
     try {
-
       const inlineButtonsScope = resolveTelegramInlineButtonsScope({
         cfg,
         accountId,
@@ -920,7 +928,7 @@ export const registerTelegramHandlers = ({
         }
       }
 
-      if (callbackButtonStateMode !== "off") {
+      if (callbackButtonStateMode !== "off" && !isUiStateTransitionCallback(data)) {
         const editedMarkup = buildEditedCallbackKeyboard({
           callbackData: data,
           mode: callbackButtonStateMode,
@@ -931,11 +939,9 @@ export const registerTelegramHandlers = ({
             operation: "editMessageReplyMarkup",
             runtime,
             fn: () =>
-              bot.api.editMessageReplyMarkup(
-                callbackMessage.chat.id,
-                callbackMessage.message_id,
-                { reply_markup: editedMarkup },
-              ),
+              bot.api.editMessageReplyMarkup(callbackMessage.chat.id, callbackMessage.message_id, {
+                reply_markup: editedMarkup,
+              }),
           }).catch(() => undefined);
         }
       }

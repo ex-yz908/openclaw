@@ -394,6 +394,53 @@ describe("createTelegramBot", () => {
     );
   });
 
+  it("skips checkmark state edit for UI transition callbacks", async () => {
+    onSpy.mockReset();
+    editMessageReplyMarkupSpy.mockReset();
+    editMessageTextSpy.mockReset();
+
+    createTelegramBot({
+      token: "tok",
+      config: {
+        channels: {
+          telegram: {
+            dmPolicy: "open",
+            allowFrom: ["*"],
+            callback: {
+              enabled: true,
+              buttonStateMode: "mark-clicked",
+            },
+          },
+        },
+      },
+    });
+
+    const callbackHandler = onSpy.mock.calls.find((call) => call[0] === "callback_query")?.[1] as (
+      ctx: Record<string, unknown>,
+    ) => Promise<void>;
+
+    await callbackHandler({
+      callbackQuery: {
+        id: "cbq-ui-transition-1",
+        data: "commands_page_2:main",
+        from: { id: 9, first_name: "Ada", username: "ada_bot" },
+        message: {
+          chat: { id: 1234, type: "private" },
+          date: 1736380800,
+          message_id: 18,
+          reply_markup: {
+            inline_keyboard: [[{ text: "Next", callback_data: "commands_page_2:main" }]],
+          },
+        },
+      },
+      me: { username: "openclaw_bot" },
+      getFile: async () => ({ download: async () => new Uint8Array() }),
+    });
+
+    expect(editMessageReplyMarkupSpy).not.toHaveBeenCalled();
+    expect(editMessageTextSpy).toHaveBeenCalledTimes(1);
+  });
+
   it("blocks pagination callbacks when allowlist rejects sender", async () => {
     onSpy.mockReset();
     editMessageTextSpy.mockReset();
