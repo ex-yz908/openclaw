@@ -141,7 +141,7 @@ export function buildModelsKeyboard(params: ModelsKeyboardParams): ButtonRow[] {
 
     const isCurrentModel = model === currentModelId;
     const displayText = truncateModelId(model, 38);
-    const text = isCurrentModel ? `${displayText} ✓` : displayText;
+    const text = displayText;
 
     rows.push([
       {

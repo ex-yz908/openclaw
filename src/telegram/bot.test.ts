@@ -369,7 +369,7 @@ describe("createTelegramBot", () => {
           inline_keyboard: [
             [
               expect.objectContaining({
-                text: "✅ B",
+                text: "B",
                 callback_data: expect.stringContaining("ocb:clicked"),
               }),
             ],

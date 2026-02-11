@@ -63,7 +63,7 @@ function isUiStateTransitionCallback(data: string): boolean {
 }
 
 function normalizeCallbackButtonText(text: string): string {
-  return text.startsWith("✅ ") ? text : `✅ ${text}`;
+  return text;
 }
 
 function buildEditedCallbackKeyboard(params: {
