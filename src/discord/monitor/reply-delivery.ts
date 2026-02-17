@@ -19,6 +19,7 @@ export async function deliverDiscordReply(params: {
   replyToId?: string;
   tableMode?: MarkdownTableMode;
   chunkMode?: ChunkMode;
+  silent?: boolean;
 }) {
   const chunkLimit = Math.min(params.textLimit, 2000);
   for (const payload of params.replies) {
@@ -32,6 +33,7 @@ export async function deliverDiscordReply(params: {
     const replyTo = params.replyToId?.trim() || undefined;
 
     if (mediaList.length === 0) {
+      let isFirstChunk = true;
       const mode = params.chunkMode ?? "length";
       const chunks = chunkDiscordTextWithMode(text, {
         maxChars: chunkLimit,
@@ -50,8 +52,10 @@ export async function deliverDiscordReply(params: {
           token: params.token,
           rest: params.rest,
           accountId: params.accountId,
-          replyTo,
+          replyTo: isFirstChunk ? replyTo : undefined,
+          silent: params.silent,
         });
+        isFirstChunk = false;
       }
       continue;
     }
@@ -68,6 +72,7 @@ export async function deliverDiscordReply(params: {
         rest: params.rest,
         accountId: params.accountId,
         replyTo,
+        silent: params.silent,
       });
       // Voice messages cannot include text; send remaining text separately if present
       if (text.trim()) {
@@ -75,7 +80,7 @@ export async function deliverDiscordReply(params: {
           token: params.token,
           rest: params.rest,
           accountId: params.accountId,
-          replyTo,
+          silent: params.silent,
         });
       }
       // Additional media items are sent as regular attachments (voice is single-file only)
@@ -85,7 +90,7 @@ export async function deliverDiscordReply(params: {
           rest: params.rest,
           mediaUrl: extra,
           accountId: params.accountId,
-          replyTo,
+          silent: params.silent,
         });
       }
       continue;
@@ -97,6 +102,7 @@ export async function deliverDiscordReply(params: {
       mediaUrl: firstMedia,
       accountId: params.accountId,
       replyTo,
+      silent: params.silent,
     });
     for (const extra of mediaList.slice(1)) {
       await sendMessageDiscord(params.target, "", {
@@ -104,7 +110,7 @@ export async function deliverDiscordReply(params: {
         rest: params.rest,
         mediaUrl: extra,
         accountId: params.accountId,
-        replyTo,
+        silent: params.silent,
       });
     }
   }
