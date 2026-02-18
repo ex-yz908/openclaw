@@ -18,8 +18,8 @@ function buildModel(): Model<"openai-responses"> {
   };
 }
 
-function extractInput(payload: Record<string, unknown> | undefined) {
-  return Array.isArray(payload?.input) ? payload.input : [];
+function extractInput(payload: Record<string, unknown> | undefined): unknown[] {
+  return Array.isArray(payload?.input) ? (payload.input as unknown[]) : [];
 }
 
 function extractInputTypes(input: unknown[]) {
@@ -42,6 +42,7 @@ async function runAbortedOpenAIResponsesStream(params: {
 }) {
   const controller = new AbortController();
   controller.abort();
+
   let payload: Record<string, unknown> | undefined;
 
   const stream = streamOpenAIResponses(
@@ -61,11 +62,9 @@ async function runAbortedOpenAIResponsesStream(params: {
   );
 
   await stream.result();
+
   const input = extractInput(payload);
-  return {
-    input,
-    types: extractInputTypes(input),
-  };
+  return { input, types: extractInputTypes(input) };
 }
 
 describe("openai-responses reasoning replay", () => {
@@ -115,18 +114,10 @@ describe("openai-responses reasoning replay", () => {
 
     const { input, types } = await runAbortedOpenAIResponsesStream({
       messages: [
-        {
-          role: "user",
-          content: "Call noop.",
-          timestamp: Date.now(),
-        },
+        { role: "user", content: "Call noop.", timestamp: Date.now() },
         assistantToolOnly,
         toolResult,
-        {
-          role: "user",
-          content: "Now reply with ok.",
-          timestamp: Date.now(),
-        },
+        { role: "user", content: "Now reply with ok.", timestamp: Date.now() },
       ],
       tools: [
         {
@@ -147,6 +138,7 @@ describe("openai-responses reasoning replay", () => {
         typeof item === "object" &&
         (item as Record<string, unknown>).type === "function_call",
     ) as Record<string, unknown> | undefined;
+
     expect(functionCall?.call_id).toBe("call_123");
     expect(functionCall?.id).toBe("fc_123");
   });
