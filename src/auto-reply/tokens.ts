@@ -10,11 +10,26 @@ export function isSilentReplyText(
   if (!text) {
     return false;
   }
-  const escaped = escapeRegExp(token);
-  const prefix = new RegExp(`^\\s*${escaped}(?=$|\\W)`);
-  if (prefix.test(text)) {
+  const trimmed = text.trim();
+  if (trimmed === token) {
     return true;
   }
-  const suffix = new RegExp(`\\b${escaped}\\b\\W*$`);
-  return suffix.test(text);
+  const escaped = escapeRegExp(token);
+  // Token at start, NOT followed by a word char, and rest is ASCII-only
+  const prefixRe = new RegExp(`^\\s*${escaped}(?![a-zA-Z0-9_])`);
+  if (prefixRe.test(text)) {
+    const rest = text.replace(new RegExp(`^\\s*${escaped}`), "");
+    if (/^[\x00-\x7f]*$/.test(rest)) {
+      return true;
+    }
+  }
+  // Token at end, NOT preceded by a word char, and prefix is ASCII-only
+  const suffixRe = new RegExp(`(?<![a-zA-Z0-9_])${escaped}\\s*$`);
+  if (suffixRe.test(text)) {
+    const before = text.replace(new RegExp(`${escaped}\\s*$`), "");
+    if (/^[\x00-\x7f]*$/.test(before)) {
+      return true;
+    }
+  }
+  return false;
 }
