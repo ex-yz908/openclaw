@@ -76,6 +76,7 @@ Docs: https://docs.openclaw.ai
 - Voice call/Gateway: prevent overlapping closed-loop turn races with per-call turn locking, route transcript dedupe via source-aware fingerprints with strict cache eviction bounds, and harden `voicecall latency` stats for large logs without spread-operator stack overflow. (#19140) Thanks @mbelinky.
 - iOS/Chat: route ChatSheet RPCs through the operator session instead of the node session to avoid node-role authorization failures for `chat.history`, `chat.send`, and `sessions.list`. (#19320) Thanks @mbelinky.
 - macOS/Update: correct the Sparkle appcast version for 2026.2.15 so updates are offered again. (#18201)
+- macOS/Build: set release `BUNDLE_ID` to `ai.openclaw.mac` in `package-mac-dist.sh` so Sparkle release builds retain a valid `SUFeedURL` and auto-update no longer fails with an empty appcast feed. (#19750) Thanks @loganprit.
 - Gateway/Auth: clear stale device-auth tokens after device token mismatch errors so re-paired clients can re-auth. (#18201)
 - Telegram: enable DM voice-note transcription with CLI fallback handling. (#18564) Thanks @thhuang.
 - Telegram/Polls: restore Telegram poll action wiring in channel handlers. (#18122) Thanks @akyourowngames.
