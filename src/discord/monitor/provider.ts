@@ -53,6 +53,7 @@ import { createExecApprovalButton, DiscordExecApprovalHandler } from "./exec-app
 import { createDiscordGatewayPlugin } from "./gateway-plugin.js";
 import { registerGateway, unregisterGateway } from "./gateway-registry.js";
 import {
+  DiscordChannelDeleteListener,
   DiscordMessageListener,
   DiscordPresenceListener,
   DiscordReactionListener,
@@ -585,6 +586,11 @@ export async function monitorDiscordProvider(opts: MonitorDiscordOpts = {}) {
     );
     runtime.log?.("discord: GuildPresences intent enabled — presence listener registered");
   }
+
+  // Clean up orphaned sessions when a Discord channel is deleted (#19333).
+  // The Guilds intent (required for CHANNEL_DELETE) is enabled by default
+  // since guild message events already depend on it.
+  registerDiscordListener(client.listeners, new DiscordChannelDeleteListener({ cfg, logger }));
 
   runtime.log?.(`logged in to discord${botUserId ? ` as ${botUserId}` : ""}`);
 
