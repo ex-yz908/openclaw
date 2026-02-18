@@ -1,3 +1,4 @@
+import type { PreparedSlackMessage } from "./types.js";
 import { resolveHumanDelayConfig } from "../../../agents/identity.js";
 import { dispatchInboundMessage } from "../../../auto-reply/dispatch.js";
 import { clearHistoryEntriesIfEnabled } from "../../../auto-reply/reply/history.js";
@@ -21,6 +22,7 @@ import { appendSlackStream, startSlackStream, stopSlackStream } from "../../stre
 import { resolveSlackThreadTargets } from "../../threading.js";
 import { createSlackReplyDeliveryPlan, deliverReplies, resolveSlackThreadTs } from "../replies.js";
 import type { PreparedSlackMessage } from "./types.js";
+
 
 function hasMedia(payload: ReplyPayload): boolean {
   return Boolean(payload.mediaUrl) || (payload.mediaUrls?.length ?? 0) > 0;
@@ -405,6 +407,14 @@ export async function dispatchPreparedSlackMessage(prepared: PreparedSlackMessag
   }
 
   const anyReplyDelivered = queuedFinal || (counts.block ?? 0) > 0 || (counts.final ?? 0) > 0;
+
+  // Record thread participation after successful reply
+  if (anyReplyDelivered) {
+    const threadTs = prepared.ctxPayload.MessageThreadId ?? prepared.ctxPayload.ReplyToId;
+    if (threadTs) {
+      ctx.recordThreadParticipation(message.channel, String(threadTs));
+    }
+  }
 
   if (!anyReplyDelivered) {
     await draftStream.clear();
