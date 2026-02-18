@@ -239,7 +239,7 @@ describe("sessions_spawn depth + child limits", () => {
     });
   });
 
-  it("fails spawn when sessions.patch rejects the model", async () => {
+  it("continues spawn when sessions.patch rejects model with recoverable error", async () => {
     setSubagentLimits({ maxSpawnDepth: 2 });
     callGatewayMock.mockImplementation(async (opts: unknown) => {
       const req = opts as { method?: string; params?: { model?: string } };
@@ -262,13 +262,16 @@ describe("sessions_spawn depth + child limits", () => {
     });
 
     expect(result.details).toMatchObject({
-      status: "error",
+      status: "accepted",
+      runId: "run-depth",
     });
-    expect(String((result.details as { error?: string }).error ?? "")).toContain("invalid model");
+    expect(String((result.details as { warning?: string }).warning ?? "")).toContain(
+      "invalid model",
+    );
     expect(
       callGatewayMock.mock.calls.some(
         (call) => (call[0] as { method?: string }).method === "agent",
       ),
-    ).toBe(false);
+    ).toBe(true);
   });
 });
