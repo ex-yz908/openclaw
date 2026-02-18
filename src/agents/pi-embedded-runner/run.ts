@@ -465,6 +465,7 @@ export async function runEmbeddedPiAgent(
       const usageAccumulator = createUsageAccumulator();
       let lastRunPromptUsage: ReturnType<typeof normalizeUsage> | undefined;
       let autoCompactionCount = 0;
+      let stallNotifyCount = 0;
       try {
         while (true) {
           attemptedThinking.add(thinkLevel);
@@ -525,6 +526,7 @@ export async function runEmbeddedPiAgent(
             onReasoningEnd: params.onReasoningEnd,
             onToolResult: params.onToolResult,
             onAgentEvent: params.onAgentEvent,
+            onPromptCycleStart: params.onPromptCycleStart,
             extraSystemPrompt: params.extraSystemPrompt,
             inputProvenance: params.inputProvenance,
             streamParams: params.streamParams,
@@ -877,10 +879,25 @@ export async function runEmbeddedPiAgent(
             );
           }
 
-          // Treat timeout as potential rate limit (Antigravity hangs on rate limit)
-          // But exclude post-prompt compaction timeouts (model succeeded; no profile issue)
+          // Treat timeout as potential rate limit (Antigravity hangs on rate limit),
+          // BUT only if the agent wasn't actively doing tool calls. A timeout during
+          // active tool use (exec, sub-agents, etc.) is a legitimate long-running turn,
+          // not an API stall. Rotating profiles in that case is wrong — it puts the
+          // auth profile into exponential cooldown for no reason and causes restarts.
+          // Also exclude post-prompt compaction timeouts (model succeeded; no profile issue).
+          const hadToolActivity =
+            timedOut && (attempt.toolMetas.length > 0 || attempt.assistantTexts.length > 0);
           const shouldRotate =
-            (!aborted && failoverFailure) || (timedOut && !timedOutDuringCompaction);
+            (!aborted && failoverFailure) ||
+            (timedOut && !hadToolActivity && !timedOutDuringCompaction);
+
+          if (hadToolActivity && !timedOutDuringCompaction && !isProbeSession) {
+            log.info(
+              `Run timed out during active tool use (not an API stall). ` +
+                `tools=${attempt.toolMetas.length} texts=${attempt.assistantTexts.length} ` +
+                `runId=${params.runId} sessionId=${params.sessionId} — skipping profile rotation.`,
+            );
+          }
 
           if (shouldRotate) {
             if (lastProfileId) {
@@ -908,6 +925,15 @@ export async function runEmbeddedPiAgent(
             }
 
             const rotated = await advanceAuthProfile();
+            if (timedOut && params.onBlockReply) {
+              stallNotifyCount++;
+              const msg =
+                stallNotifyCount === 1
+                  ? "Response stalled \u2014 retrying..."
+                  : `Still waiting for response (retry ${stallNotifyCount})...`;
+              // Best-effort UI notification — channel send failure must not block retry.
+              Promise.resolve(params.onBlockReply({ text: msg })).catch(() => {});
+            }
             if (rotated) {
               continue;
             }

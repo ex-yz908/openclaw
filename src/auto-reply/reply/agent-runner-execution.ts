@@ -35,9 +35,9 @@ import type { GetReplyOptions, ReplyPayload } from "../types.js";
 import {
   buildEmbeddedContextFromTemplate,
   buildTemplateSenderContext,
+  resolveEnforceFinalTag,
   resolveRunAuthProfile,
 } from "./agent-runner-utils.js";
-import { resolveEnforceFinalTag } from "./agent-runner-utils.js";
 import { type BlockReplyPipeline } from "./block-reply-pipeline.js";
 import type { FollowupRun } from "./queue.js";
 import { createBlockReplyDeliveryHandler } from "./reply-delivery.js";
@@ -337,6 +337,9 @@ export async function runAgentTurnWithFallback(params: {
                   }
                 : undefined,
             onReasoningEnd: params.opts?.onReasoningEnd,
+            onPromptCycleStart: () => {
+              void params.typingSignals.signalToolStart();
+            },
             onAgentEvent: async (evt) => {
               // Trigger typing when tools start executing.
               // Must await to ensure typing indicator starts before tool summaries are emitted.
