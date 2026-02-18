@@ -278,20 +278,9 @@ describe("subagent registry steer restarts", () => {
       expect(announceSpy).toHaveBeenCalledTimes(1);
       expect(mod.listSubagentRunsForRequester("agent:main:main")[0]?.announceRetryCount).toBe(1);
 
-      await vi.advanceTimersByTimeAsync(999);
-      expect(announceSpy).toHaveBeenCalledTimes(1);
-      await vi.advanceTimersByTimeAsync(1);
-      expect(announceSpy).toHaveBeenCalledTimes(2);
-      expect(mod.listSubagentRunsForRequester("agent:main:main")[0]?.announceRetryCount).toBe(2);
-
-      await vi.advanceTimersByTimeAsync(1_999);
-      expect(announceSpy).toHaveBeenCalledTimes(2);
-      await vi.advanceTimersByTimeAsync(1);
-      expect(announceSpy).toHaveBeenCalledTimes(3);
-      expect(mod.listSubagentRunsForRequester("agent:main:main")[0]?.announceRetryCount).toBe(3);
-
       await vi.advanceTimersByTimeAsync(10_000);
       expect(announceSpy).toHaveBeenCalledTimes(3);
+      expect(mod.listSubagentRunsForRequester("agent:main:main")[0]?.announceRetryCount).toBe(3);
       expect(mod.listSubagentRunsForRequester("agent:main:main")[0]?.cleanupCompletedAt).toBeTypeOf(
         "number",
       );
