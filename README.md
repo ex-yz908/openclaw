@@ -19,6 +19,7 @@
 </p>
 
 **OpenClaw** is a _personal AI assistant_ you run on your own devices.
+Introducing the **Self-Evolving Dynamic Tools** engine — OpenClaw can now build its own tools and skills, adapting to your needs in real-time.
 It answers you on the channels you already use (WhatsApp, Telegram, Slack, Discord, Google Chat, Signal, iMessage, Microsoft Teams, WebChat), plus extension channels like BlueBubbles, Matrix, Zalo, and Zalo Personal. It can speak and listen on macOS/iOS/Android, and can render a live Canvas you control. The Gateway is just the control plane — the product is the assistant.
 
 If you want a personal, single-user assistant that feels local, fast, and always-on, this is it.
@@ -118,8 +119,19 @@ Default behavior on Telegram/WhatsApp/Signal/iMessage/Microsoft Teams/Discord/Go
 
 Run `openclaw doctor` to surface risky/misconfigured DM policies.
 
+## Self-Evolving Dynamic Tools
+
+OpenClaw 2.0 introduces the ability to **create, modify, and repair its own tools** using the new Dynamic Tools engine.
+
+- **Autonomous Adaptation**: When the assistant encounters a task it can't solve with existing tools, it can propose and generate a new tool or skill.
+- **Skill Evolution**: Existing skills can be refined and optimized by the agent itself based on usage patterns and performance feedback.
+- **Integrated Development**: Leverage the power of your favorite models to write, test, and deploy code directly into your workspace.
+
+Details: [Dynamic Tools](https://docs.openclaw.ai/tools/dynamic).
+
 ## Highlights
 
+- **[Self-Evolving Dynamic Tools](https://docs.openclaw.ai/tools/dynamic)** — AI-driven skill creation and adaptation.
 - **[Local-first Gateway](https://docs.openclaw.ai/gateway)** — single control plane for sessions, channels, tools, and events.
 - **[Multi-channel inbox](https://docs.openclaw.ai/channels)** — WhatsApp, Telegram, Slack, Discord, Google Chat, Signal, BlueBubbles (iMessage), iMessage (legacy), Microsoft Teams, Matrix, Zalo, Zalo Personal, WebChat, macOS, iOS/Android.
 - **[Multi-agent routing](https://docs.openclaw.ai/gateway/configuration)** — route inbound channels/accounts/peers to isolated agents (workspaces + per-agent sessions).
