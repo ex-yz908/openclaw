@@ -38,7 +38,7 @@ function createScrollHost(
     querySelector: vi.fn().mockReturnValue(container),
     style: { setProperty: vi.fn() } as unknown as CSSStyleDeclaration,
     chatScrollFrame: null as number | null,
-    chatScrollTimeout: null as number | null,
+    chatScrollPending: false,
     chatHasAutoScrolled: false,
     chatUserNearBottom: true,
     chatNewMessagesBelow: false,
@@ -91,6 +91,17 @@ describe("handleChatScroll", () => {
     const event = createScrollEvent(2000, 500, 400);
     handleChatScroll(host, event);
     expect(host.chatUserNearBottom).toBe(false);
+  });
+
+  it("ignores scroll events during programmatic scroll (chatScrollPending=true)", () => {
+    const { host } = createScrollHost({});
+    host.chatUserNearBottom = true;
+    host.chatScrollPending = true;
+    // This event would normally set chatUserNearBottom=false (distance=1100)
+    const event = createScrollEvent(2000, 500, 400);
+    handleChatScroll(host, event);
+    // Should be unchanged because the guard returned early
+    expect(host.chatUserNearBottom).toBe(true);
   });
 
   it("sets chatUserNearBottom=false when user scrolled up past one long message (>200px <450px)", () => {
@@ -184,6 +195,23 @@ describe("scheduleChatScroll", () => {
 
     // On initial load, force should work regardless
     expect(container.scrollTop).toBe(container.scrollHeight);
+  });
+
+  it("sets chatScrollPending=true synchronously and clears it in rAF callback", async () => {
+    const { host } = createScrollHost({
+      scrollHeight: 2000,
+      scrollTop: 1600,
+      clientHeight: 400,
+    });
+    host.chatUserNearBottom = true;
+
+    scheduleChatScroll(host);
+    // Synchronously, chatScrollPending should be true
+    expect(host.chatScrollPending).toBe(true);
+
+    await host.updateComplete;
+    // After rAF fires, chatScrollPending should be cleared
+    expect(host.chatScrollPending).toBe(false);
   });
 
   it("sets chatNewMessagesBelow when not scrolling due to user position", async () => {
