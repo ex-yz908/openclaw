@@ -48,6 +48,8 @@ export type TelegramCallbackConfig = {
   /**
    * If false, unhandled callbacks are acknowledged and stopped without entering message processing.
    * Default: true.
+   *
+   * Requires `callback.enabled=true` to take effect.
    */
   forwardUnhandled?: boolean;
   /**

@@ -16,6 +16,7 @@ import {
   getReadChannelAllowFromStoreMock,
   getOnHandler,
   listSkillCommandsForAgents,
+  middlewareUseSpy,
   onSpy,
   replySpy,
   sendMessageSpy,
@@ -1475,5 +1476,132 @@ describe("createTelegramBot", () => {
     };
     const sessionKey = eventOptions.sessionKey ?? "";
     expect(sessionKey).not.toContain(":topic:");
+  });
+
+  it("calls answerCallbackQuery exactly once with ackText when tapIntercept is enabled", async () => {
+    onSpy.mockReset();
+    answerCallbackQuerySpy.mockReset();
+    middlewareUseSpy.mockReset();
+    replySpy.mockReset();
+
+    createTelegramBot({
+      token: "tok",
+      config: {
+        channels: {
+          telegram: {
+            dmPolicy: "open",
+            allowFrom: ["*"],
+            callback: {
+              enabled: true,
+              tapIntercept: true,
+              ackText: "Got it!",
+              forwardUnhandled: true,
+            },
+          },
+        },
+      },
+    });
+
+    // The tapIntercept middleware is registered via bot.use().
+    // Extract the last middleware registered (the tap intercept + logging middleware).
+    const middlewareFn = middlewareUseSpy.mock.calls.at(-1)?.[0] as
+      | ((ctx: Record<string, unknown>, next: () => Promise<void>) => Promise<void>)
+      | undefined;
+    expect(middlewareFn).toBeDefined();
+
+    const callbackHandler = onSpy.mock.calls.find((call) => call[0] === "callback_query")?.[1] as (
+      ctx: Record<string, unknown>,
+    ) => Promise<void>;
+    expect(callbackHandler).toBeDefined();
+
+    const ctx = {
+      callbackQuery: {
+        id: "cbq-tap-1",
+        data: "cmd:option_a",
+        from: { id: 9, first_name: "Ada", username: "ada_bot" },
+        message: {
+          chat: { id: 1234, type: "private" },
+          date: 1736380800,
+          message_id: 30,
+        },
+      },
+      update: {
+        callback_query: {
+          id: "cbq-tap-1",
+          data: "cmd:option_a",
+          from: { id: 9, first_name: "Ada", username: "ada_bot" },
+          message: {
+            chat: { id: 1234, type: "private" },
+            date: 1736380800,
+            message_id: 30,
+          },
+        },
+      },
+      me: { username: "openclaw_bot" },
+      getFile: async () => ({ download: async () => new Uint8Array() }),
+    };
+
+    // Run the middleware (which should call answerCallbackQuery with ackText)
+    await middlewareFn!(ctx, async () => {});
+
+    // Run the handler (which should skip answerCallbackQuery since tapIntercept is on)
+    await callbackHandler(ctx);
+
+    // answerCallbackQuery should be called exactly once — by the middleware
+    expect(answerCallbackQuerySpy).toHaveBeenCalledTimes(1);
+    expect(answerCallbackQuerySpy).toHaveBeenCalledWith("cbq-tap-1", {
+      text: "Got it!",
+      show_alert: undefined,
+    });
+  });
+
+  it("acks disabled sentinel button without forwarding to processMessage", async () => {
+    onSpy.mockReset();
+    replySpy.mockReset();
+    answerCallbackQuerySpy.mockReset();
+    enqueueSystemEventSpy.mockReset();
+
+    createTelegramBot({
+      token: "tok",
+      config: {
+        channels: {
+          telegram: {
+            dmPolicy: "open",
+            allowFrom: ["*"],
+            callback: {
+              enabled: true,
+              forwardUnhandled: true,
+              ackText: "Custom ack",
+            },
+          },
+        },
+      },
+    });
+
+    const callbackHandler = onSpy.mock.calls.find((call) => call[0] === "callback_query")?.[1] as (
+      ctx: Record<string, unknown>,
+    ) => Promise<void>;
+
+    await callbackHandler({
+      callbackQuery: {
+        id: "cbq-sentinel-1",
+        data: "ocb:clicked:xyz789",
+        from: { id: 9, first_name: "Ada", username: "ada_bot" },
+        message: {
+          chat: { id: 1234, type: "private" },
+          date: 1736380800,
+          message_id: 31,
+        },
+      },
+      me: { username: "openclaw_bot" },
+      getFile: async () => ({ download: async () => new Uint8Array() }),
+    });
+
+    // Should get a plain ack (no ackText/ackAlert) since it's a disabled button
+    expect(answerCallbackQuerySpy).toHaveBeenCalledTimes(1);
+    expect(answerCallbackQuerySpy).toHaveBeenCalledWith("cbq-sentinel-1");
+    // Should NOT forward to processMessage or enqueue system events
+    expect(replySpy).not.toHaveBeenCalled();
+    expect(enqueueSystemEventSpy).not.toHaveBeenCalled();
   });
 });

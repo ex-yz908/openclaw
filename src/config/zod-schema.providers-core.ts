@@ -161,6 +161,16 @@ export const TelegramAccountSchemaBase = z
         buttonStateMode: TelegramCallbackButtonStateModeSchema.optional(),
       })
       .strict()
+      .superRefine((value, ctx) => {
+        if (value.forwardUnhandled === false && value.enabled !== true) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["forwardUnhandled"],
+            message:
+              "callback.forwardUnhandled=false requires callback.enabled=true to take effect",
+          });
+        }
+      })
       .optional(),
     responsePrefix: z.string().optional(),
     ackReaction: z.string().optional(),

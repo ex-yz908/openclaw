@@ -156,9 +156,10 @@ export const registerTelegramHandlers = ({
   const callbackCfg = telegramCfg.callback;
   const callbackDirectEnabled = callbackCfg?.enabled === true;
   const callbackForwardUnhandled = callbackCfg?.forwardUnhandled ?? true;
+  const callbackTapIntercept = callbackCfg?.tapIntercept === true;
   const callbackDedupeWindowMs = Math.max(
     0,
-    callbackCfg?.dedupeWindowMs ?? CALLBACK_DEFAULT_DEDUPE_WINDOW_MS,
+    Math.min(60_000, callbackCfg?.dedupeWindowMs ?? CALLBACK_DEFAULT_DEDUPE_WINDOW_MS),
   );
   const callbackButtonStateMode = callbackCfg?.buttonStateMode ?? "off";
   const callbackDedupeCache = new Map<string, number>();
@@ -786,16 +787,29 @@ export const registerTelegramHandlers = ({
             }
             return bot.api.answerCallbackQuery(callback.id);
           };
-    // Answer immediately to prevent Telegram from retrying while we process.
-    await withTelegramApiErrorLogging({ operation: "answerCallbackQuery", runtime, fn: answerCallbackQuery }).catch(
-      () => {},
-    );
+    const plainAck = () => bot.api.answerCallbackQuery(callback.id);
 
-    if (!data || !callbackMessage) {
+    // Early-return for disabled buttons — ack without ackText/ackAlert.
+    if (data.startsWith(`${CALLBACK_DISABLE_SENTINEL}:`)) {
+      await withTelegramApiErrorLogging({
+        operation: "answerCallbackQuery",
+        runtime,
+        fn: plainAck,
+      }).catch(() => {});
       return;
     }
 
-    if (data.startsWith(`${CALLBACK_DISABLE_SENTINEL}:`)) {
+    // Answer immediately to prevent Telegram from retrying while we process.
+    // Skip if tapIntercept already answered in the middleware layer.
+    if (!callbackTapIntercept) {
+      await withTelegramApiErrorLogging({
+        operation: "answerCallbackQuery",
+        runtime,
+        fn: answerCallbackQuery,
+      }).catch(() => {});
+    }
+
+    if (!data || !callbackMessage) {
       return;
     }
 

@@ -241,10 +241,18 @@ export function createTelegramBot(opts: TelegramBotOptions) {
           tapInterceptLogger.debug(
             `tap-intercept hit type=callback_query chatId=${String(chatId)} messageId=${String(messageId)} dataPrefix=${JSON.stringify(dataPrefix)}`,
           );
-          // Tap middleware only observes callback traffic.
-          // Final callback acknowledgement is handled in bot-handlers.ts
-          // to avoid double-answerCallbackQuery races.
-
+          // Tap intercept answers the callback immediately so Telegram does not retry.
+          // The downstream handler in bot-handlers.ts skips its own answerCallbackQuery
+          // when tapIntercept is enabled to avoid a double-answer race.
+          if (callback?.id) {
+            const ackText = telegramCfg.callback?.ackText;
+            const ackAlert = telegramCfg.callback?.ackAlert;
+            const ackParams =
+              typeof ackText === "string" || typeof ackAlert === "boolean"
+                ? { text: ackText, show_alert: ackAlert }
+                : undefined;
+            await bot.api.answerCallbackQuery(callback.id, ackParams).catch(() => {});
+          }
         }
       } catch (err) {
         tapInterceptLogger.debug(`tap-intercept failed: ${String(err)}`);
