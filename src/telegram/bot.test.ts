@@ -9,6 +9,7 @@ import { normalizeTelegramCommandName } from "../config/telegram-custom-commands
 import {
   answerCallbackQuerySpy,
   commandSpy,
+  editMessageReplyMarkupSpy,
   editMessageTextSpy,
   enqueueSystemEventSpy,
   getLoadConfigMock,
@@ -153,8 +154,6 @@ describe("createTelegramBot", () => {
     expect(registered.some((command) => reserved.has(command.command))).toBe(false);
   });
 
-  
-  
   it("routes callback_query payloads as messages and answers callbacks", async () => {
     onSpy.mockReset();
     replySpy.mockReset();
