@@ -85,6 +85,7 @@ function sleep(ms: number): Promise<void> {
 
 function createDiscordStatusReactionController(params: {
   enabled: boolean;
+  intermediateEnabled: boolean;
   channelId: string;
   messageId: string;
   initialEmoji: string;
@@ -148,6 +149,10 @@ function createDiscordStatusReactionController(params: {
 
   const requestEmoji = (emoji: string, options?: { immediate?: boolean }) => {
     if (!params.enabled || !emoji) {
+      return Promise.resolve();
+    }
+    const isIntermediate = emoji !== params.initialEmoji;
+    if (isIntermediate && !params.intermediateEnabled) {
       return Promise.resolve();
     }
     if (options?.immediate) {
@@ -343,8 +348,10 @@ export async function processDiscordMessage(ctx: DiscordMessagePreflightContext)
       }),
     );
   const statusReactionsEnabled = shouldAckReaction();
+  const intermediateEnabled = discordConfig?.statusReactions ?? cfg.messages?.statusReactions ?? true;
   const statusReactions = createDiscordStatusReactionController({
     enabled: statusReactionsEnabled,
+    intermediateEnabled,
     channelId: messageChannelId,
     messageId: message.id,
     initialEmoji: ackReaction,
