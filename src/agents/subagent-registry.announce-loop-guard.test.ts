@@ -55,6 +55,11 @@ vi.mock("./timeout.js", () => ({
 }));
 
 describe("announce loop guard (#18264)", () => {
+  const flushAsync = async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  };
+
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -97,8 +102,11 @@ describe("announce loop guard (#18264)", () => {
   test("expired entries with high retry count are skipped by resumeSubagentRun", async () => {
     const registry = await import("./subagent-registry.js");
     const { runSubagentAnnounceFlow } = await import("./subagent-announce.js");
+    const { callGateway } = await import("../gateway/call.js");
     const announceFn = vi.mocked(runSubagentAnnounceFlow);
+    const gatewayFn = vi.mocked(callGateway);
     announceFn.mockClear();
+    gatewayFn.mockClear();
 
     registry.resetSubagentRegistryForTests();
 
@@ -127,17 +135,30 @@ describe("announce loop guard (#18264)", () => {
     // The announce flow should NOT be called because the entry has exceeded
     // both the retry count and the expiry window.
     expect(announceFn).not.toHaveBeenCalled();
+    expect(gatewayFn).toHaveBeenCalledTimes(1);
+    const notifyCall = gatewayFn.mock.calls[0]?.[0] as {
+      method?: string;
+      params?: { message?: string };
+    };
+    expect(notifyCall?.method).toBe("agent");
+    expect(notifyCall?.params?.message).toContain("could not be auto-delivered");
 
+    await flushAsync();
     const runs = registry.listSubagentRunsForRequester("agent:main:main");
     const stored = runs.find((run) => run.runId === entry.runId);
     expect(stored?.cleanupCompletedAt).toBeDefined();
+    expect(stored?.announceGiveUpNotifiedAt).toBeDefined();
+    expect(stored?.announceGiveUpReason).toBe("retry-limit");
   });
 
   test("entries over retry budget are marked completed without announcing", async () => {
     const registry = await import("./subagent-registry.js");
     const { runSubagentAnnounceFlow } = await import("./subagent-announce.js");
+    const { callGateway } = await import("../gateway/call.js");
     const announceFn = vi.mocked(runSubagentAnnounceFlow);
+    const gatewayFn = vi.mocked(callGateway);
     announceFn.mockClear();
+    gatewayFn.mockClear();
 
     registry.resetSubagentRegistryForTests();
 
@@ -161,9 +182,50 @@ describe("announce loop guard (#18264)", () => {
     registry.initSubagentRegistry();
 
     expect(announceFn).not.toHaveBeenCalled();
+    expect(gatewayFn).toHaveBeenCalledTimes(1);
+    const notifyCall = gatewayFn.mock.calls[0]?.[0] as {
+      method?: string;
+      params?: { message?: string };
+    };
+    expect(notifyCall?.method).toBe("agent");
+    expect(notifyCall?.params?.message).toContain("retry budget test");
 
+    await flushAsync();
     const runs = registry.listSubagentRunsForRequester("agent:main:main");
     const stored = runs.find((run) => run.runId === entry.runId);
     expect(stored?.cleanupCompletedAt).toBeDefined();
+    expect(stored?.announceGiveUpNotifiedAt).toBeDefined();
+    expect(stored?.announceGiveUpReason).toBe("retry-limit");
+  });
+
+  test("does not re-notify when give-up notice was already persisted", async () => {
+    const registry = await import("./subagent-registry.js");
+    const { callGateway } = await import("../gateway/call.js");
+    const gatewayFn = vi.mocked(callGateway);
+    gatewayFn.mockClear();
+    registry.resetSubagentRegistryForTests();
+
+    const now = Date.now();
+    const entry = {
+      runId: "test-retry-budget-notified",
+      childSessionKey: "agent:main:subagent:retry-budget-notified",
+      requesterSessionKey: "agent:main:main",
+      requesterDisplayKey: "agent:main:main",
+      task: "already notified",
+      cleanup: "keep",
+      createdAt: now - 2 * 60_000,
+      startedAt: now - 90_000,
+      endedAt: now - 60_000,
+      announceRetryCount: 3,
+      lastAnnounceRetryAt: now - 30_000,
+      announceGiveUpNotifiedAt: now - 10_000,
+      announceGiveUpReason: "retry-limit" as const,
+    };
+
+    loadSubagentRegistryFromDisk.mockReturnValue(new Map([[entry.runId, entry]]));
+
+    registry.initSubagentRegistry();
+
+    expect(gatewayFn).not.toHaveBeenCalled();
   });
 });
