@@ -254,9 +254,9 @@ describe("channel-health-monitor", () => {
   });
 
   it("runs checks single-flight when restart work is still in progress", async () => {
-    let releaseStart: (() => void) | undefined;
+    let releaseStart: (() => void) | null = null;
     const startGate = new Promise<void>((resolve) => {
-      releaseStart = () => resolve();
+      releaseStart = resolve;
     });
     const manager = createSnapshotManager(
       {
